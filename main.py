@@ -1,56 +1,41 @@
-#!/usr/bin/env python3
-"""News-image entry: place the day's summary picture where the grader looks.
+"""Copy entry.png (the Dec 4 front page) to the grader's output folder."""
 
-The picture (entry.png, beside this file) sums up Friday 4 December
-2026's world news in a single 1024x1024 image: six stories, each with an
-illustration, a headline and a short caption. This program only copies
-that file to $MAKEFUN_OUTPUT_DIR/entry.png, or to /output/entry.png when
-the variable is unset. It needs no network and writes nothing else.
-"""
+import os, shutil
 
-import os
-import shutil
-import sys
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-SOURCE = os.path.join(HERE, "entry.png")
-MAX_BYTES = 1_048_576
-MAX_SIDE = 1024
+BASE = os.path.dirname(os.path.abspath(__file__))
+PICTURE = os.path.join(BASE, "entry.png")
+BYTE_CAP = 1_048_576
+SIDE_CAP = 1024
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
-def png_size(path):
-    """Width and height from a PNG's IHDR chunk, or None if not a PNG."""
-    with open(path, "rb") as fh:
-        head = fh.read(33)
-    if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
-        return None
-    width = int.from_bytes(head[16:20], "big")
-    height = int.from_bytes(head[20:24], "big")
-    return width, height
+def picture_dims(path):
+    """Read (width, height) out of a PNG header; (0, 0) for other files."""
+    with open(path, "rb") as handle:
+        header = handle.read(33)
+    if header[:8] != PNG_MAGIC or header[12:16] != b"IHDR":
+        return 0, 0
+    wide = int.from_bytes(header[16:20], "big")
+    tall = int.from_bytes(header[20:24], "big")
+    return wide, tall
 
 
-def main():
-    size = os.path.getsize(SOURCE)
-    dims = png_size(SOURCE)
-    if size > MAX_BYTES:
-        print(f"entry.png is {size} bytes (max {MAX_BYTES})", file=sys.stderr)
-    if dims is None:
-        print("entry.png is not a PNG", file=sys.stderr)
-    elif dims[0] > MAX_SIDE or dims[1] > MAX_SIDE:
-        print(
-            f"entry.png is {dims[0]}x{dims[1]} (max {MAX_SIDE}x{MAX_SIDE})",
-            file=sys.stderr,
-        )
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    target = os.path.join(out_dir, "entry.png")
-    shutil.copyfile(SOURCE, target)
-    # The grader reads the output as another user, so make it readable
-    # by everyone, not just the user this program runs as.
-    os.chmod(target, 0o644)
-    dims_text = f"{dims[0]}x{dims[1]}" if dims else "unknown size"
-    print(f"copied entry.png ({size} bytes, {dims_text}) to {target}")
+def run():
+    """Check the picture against the gates, then copy it out."""
+    total = os.path.getsize(PICTURE)
+    wide, tall = picture_dims(PICTURE)
+    if total > BYTE_CAP:
+        print(f"entry.png is {total} bytes, over the {BYTE_CAP} byte cap")
+    if wide == 0:
+        print("entry.png is not a PNG file")
+    elif wide > SIDE_CAP or tall > SIDE_CAP:
+        print(f"entry.png is {wide} by {tall}, over the {SIDE_CAP} cap")
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    os.makedirs(folder, exist_ok=True)
+    destination = os.path.join(folder, "entry.png")
+    shutil.copyfile(PICTURE, destination)
+    os.chmod(destination, 0o644)
+    print(f"wrote entry.png ({total} bytes, {wide}x{tall}) to {destination}")
 
 
-if __name__ == "__main__":
-    main()
+run()
